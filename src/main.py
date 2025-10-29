@@ -14,6 +14,7 @@ from .core.scene import Scene, MeshActor
 from .models.trajectory import Trajectory, TrajectoryPoint
 from .algorithms import SurfaceProjector
 from .rendering.trajectory_renderer import TrajectoryRenderer
+from .rendering.color_palette import ColorPalette, TrajectoryColorManager
 from .interactions.surface_picker import SurfacePicker
 from .data_io.trajectory_io import TrajectoryIO
 
@@ -50,6 +51,13 @@ class TrajectoryEditor:
         # 参数
         self.default_width = 5.0
         self.default_color = (1.0, 0.6, 0.0)  # 橙色
+
+        # 颜色管理器
+        self.color_manager = TrajectoryColorManager()
+        self.default_color = self.color_manager.get_current_color()
+
+        # 轨迹选择（用于改变已有轨迹颜色）
+        self.selected_trajectory_index = -1
 
         # 设置交互
         self._setup_interactions()
@@ -106,7 +114,12 @@ class TrajectoryEditor:
         interactor = self.scene.get_interactor()
         key = interactor.GetKeySym()
 
-        if key == 'd' or key == 'D':
+        # 数字键切换颜色（0-9）
+        if key.isdigit():
+            color_index = int(key)
+            self._switch_color(color_index)
+
+        elif key == 'd' or key == 'D':
             # 切换绘制模式
             if not self.is_drawing:
                 self._start_drawing()
@@ -116,6 +129,26 @@ class TrajectoryEditor:
         elif key == 'c' or key == 'C':
             # 清除当前轨迹
             self._clear_current_trajectory()
+
+        elif key == 'p' or key == 'P':
+            # 显示颜色调色板
+            self._show_color_palette()
+
+        elif key == 'n' or key == 'N':
+            # 循环切换到下一个颜色
+            self._cycle_color()
+
+        elif key == 'bracketleft':  # [键
+            # 选择上一条轨迹
+            self._select_trajectory(-1)
+
+        elif key == 'bracketright':  # ]键
+            # 选择下一条轨迹
+            self._select_trajectory(1)
+
+        elif key == 'r' or key == 'R':
+            # 改变选中轨迹的颜色
+            self._change_selected_trajectory_color()
 
         elif key == 's' or key == 'S':
             # 保存轨迹
@@ -355,6 +388,101 @@ class TrajectoryEditor:
             self.scene.render()
             print(f"✓ 轨迹宽度: {new_width:.1f}")
 
+    def _switch_color(self, color_index: int):
+        """
+        切换当前绘制颜色
+
+        Args:
+            color_index: 颜色索引 (0-9)
+        """
+        self.color_manager.set_color_by_index(color_index)
+        self.default_color = self.color_manager.get_current_color()
+        color_name = self.color_manager.get_current_color_name()
+
+        # 如果正在绘制，更新当前轨迹颜色
+        if self.is_drawing and self.current_trajectory:
+            self.current_trajectory.color = self.default_color
+            if self.current_renderer:
+                self.current_renderer.set_color(*self.default_color)
+                self.scene.render()
+
+        print(f"🎨 当前颜色: [{color_index}] {color_name}")
+
+    def _show_color_palette(self):
+        """显示颜色调色板"""
+        self.color_manager.print_palette()
+
+    def _cycle_color(self):
+        """循环切换到下一个颜色"""
+        self.color_manager.cycle_color()
+        self.default_color = self.color_manager.get_current_color()
+        color_name = self.color_manager.get_current_color_name()
+
+        # 如果正在绘制，更新当前轨迹颜色
+        if self.is_drawing and self.current_trajectory:
+            self.current_trajectory.color = self.default_color
+            if self.current_renderer:
+                self.current_renderer.set_color(*self.default_color)
+                self.scene.render()
+
+        print(f"🎨 切换颜色: {color_name}")
+
+    def _select_trajectory(self, direction: int):
+        """
+        选择轨迹（用于后续操作如改变颜色）
+
+        Args:
+            direction: 1为下一条，-1为上一条
+        """
+        if not self.trajectories:
+            print("⚠ 没有轨迹可选择")
+            return
+
+        # 更新选择索引
+        if self.selected_trajectory_index < 0:
+            self.selected_trajectory_index = len(self.trajectories) - 1
+        else:
+            self.selected_trajectory_index = (
+                self.selected_trajectory_index + direction
+            ) % len(self.trajectories)
+
+        selected_traj = self.trajectories[self.selected_trajectory_index]
+        color_rgb = tuple(int(c * 255) for c in selected_traj.color)
+
+        print(f"✓ 已选择轨迹 {self.selected_trajectory_index + 1}/{len(self.trajectories)}: "
+              f"{selected_traj.name}, 颜色: RGB{color_rgb}")
+
+    def _change_selected_trajectory_color(self):
+        """改变选中轨迹的颜色为当前颜色"""
+        if not self.trajectories:
+            print("⚠ 没有轨迹")
+            return
+
+        if self.selected_trajectory_index < 0 or self.selected_trajectory_index >= len(self.trajectories):
+            print("⚠ 请先使用 [/] 键选择轨迹")
+            return
+
+        # 获取选中的轨迹
+        selected_traj = self.trajectories[self.selected_trajectory_index]
+        old_color = selected_traj.color
+
+        # 设置新颜色
+        new_color = self.color_manager.get_current_color()
+        selected_traj.color = new_color
+
+        # 更新渲染
+        renderer = self.trajectory_renderers.get(selected_traj.id)
+        if renderer:
+            renderer.set_color(*new_color)
+            self.scene.render()
+
+        old_rgb = tuple(int(c * 255) for c in old_color)
+        new_rgb = tuple(int(c * 255) for c in new_color)
+        color_name = self.color_manager.get_current_color_name()
+
+        print(f"✓ 轨迹 {self.selected_trajectory_index + 1} 颜色已更改:")
+        print(f"  从 RGB{old_rgb} → {color_name} RGB{new_rgb}")
+
     def _save_trajectories(self):
         """保存轨迹"""
         if not self.trajectories:
@@ -395,23 +523,44 @@ class TrajectoryEditor:
     def _show_help(self):
         """显示帮助信息"""
         help_text = """
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   STL轨迹编辑器 - 快捷键
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  绘制操作:
   D         - 开始/结束绘制轨迹
   Shift+拖拽 - 连续绘制
   C         - 删除最后一条轨迹
+
+  颜色控制:
+  0-9       - 切换绘制颜色 (数字键)
+  N         - 循环切换下一个颜色
+  P         - 显示颜色调色板
+  [         - 选择上一条轨迹
+  ]         - 选择下一条轨迹
+  R         - 改变选中轨迹的颜色
+
+  调整参数:
+  +/-       - 增加/减小轨迹宽度
+
+  文件操作:
   S         - 保存轨迹到 data/trajectories.json
   L         - 加载轨迹
-  +/-       - 增加/减小轨迹宽度
+
+  其他:
   H         - 显示此帮助
   Q         - 退出
 
-  鼠标:
+  鼠标操作:
   - 左键拖拽: 旋转视图
-  - 滚轮: 缩放
+  - 滚轮:     缩放
   - 右键拖拽: 平移
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  颜色调色板:
+  [1] 鲜红  [2] 橙色  [3] 金黄
+  [4] 鲜绿  [5] 天蓝  [6] 蓝色
+  [7] 紫色  [8] 粉红  [9] 白色  [0] 灰色
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         """
         print(help_text)
 
