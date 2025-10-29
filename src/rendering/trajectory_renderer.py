@@ -44,20 +44,30 @@ class RibbonGeometry:
         half_width = self.trajectory.width / 2.0
 
         # 为每个轨迹点生成左右两个边缘点
+        prev_binormal = None
         for i, traj_point in enumerate(self.trajectory.points):
             # 计算副法向量（binormal）= tangent × normal
+            binormal = None
             if traj_point.tangent is not None:
-                binormal = np.cross(traj_point.tangent, traj_point.normal)
+                candidate = np.cross(traj_point.tangent, traj_point.normal)
                 # 归一化
-                norm = np.linalg.norm(binormal)
+                norm = np.linalg.norm(candidate)
                 if norm > 1e-10:
-                    binormal = binormal / norm
+                    binormal = candidate / norm
+
+            if binormal is None:
+                # 切向量缺失或与法向量接近平行，复用上一次的方向保持连续
+                if prev_binormal is not None:
+                    binormal = prev_binormal
                 else:
-                    # 如果叉积为零，使用默认方向
-                    binormal = np.array([1.0, 0.0, 0.0])
-            else:
-                # 如果没有切向量，使用默认方向
-                binormal = np.array([1.0, 0.0, 0.0])
+                    binormal = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+
+            if prev_binormal is not None:
+                # 强制方向连贯，避免左右翻转造成锯齿
+                if np.dot(binormal, prev_binormal) < 0.0:
+                    binormal = -binormal
+
+            prev_binormal = binormal
 
             # 计算左右边缘点
             left_point = traj_point.position - half_width * binormal

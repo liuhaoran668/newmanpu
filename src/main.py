@@ -17,6 +17,7 @@ from .rendering.trajectory_renderer import TrajectoryRenderer
 from .rendering.color_palette import ColorPalette, TrajectoryColorManager
 from .interactions.surface_picker import SurfacePicker
 from .data_io.trajectory_io import TrajectoryIO
+from .utils.debug_visualizer import DebugVisualizer
 
 
 class TrajectoryEditor:
@@ -58,6 +59,9 @@ class TrajectoryEditor:
 
         # 轨迹选择（用于改变已有轨迹颜色）
         self.selected_trajectory_index = -1
+
+        # 调试可视化器
+        self.debug_visualizer: DebugVisualizer | None = None
 
         # 设置交互
         self._setup_interactions()
@@ -103,6 +107,9 @@ class TrajectoryEditor:
         self.picker = SurfacePicker(self.scene.get_renderer())
         self.projector = SurfaceProjector(self.stl_poly_data,
                                           max_step=self.min_distance)
+
+        # 创建调试可视化器
+        self.debug_visualizer = DebugVisualizer(self.scene.get_renderer())
 
         # 重置相机
         self.scene.reset_camera(self.stl_loader.get_bounds())
@@ -174,6 +181,10 @@ class TrajectoryEditor:
             # 退出
             self._quit()
 
+        elif key == 'F12':
+            # 切换调试可视化
+            self._toggle_debug_visualizer()
+
     def _clear_preview_actor(self):
         """移除当前绘制中的预览轨迹"""
         if self.current_renderer and self.current_renderer.get_actor():
@@ -217,10 +228,20 @@ class TrajectoryEditor:
             self.current_trajectory.add_point(point)
         else:
             if self.projector:
+                # 清空之前的调试点
+                if self.projector.debug_mode:
+                    self.projector.debug_points.clear()
+
                 segment_points = self.projector.generate_segment_points(
                     self.current_trajectory.points[-1],
                     point
                 )
+
+                # 可视化调试点
+                if self.projector.debug_mode and self.debug_visualizer and self.debug_visualizer.is_enabled():
+                    self.debug_visualizer.visualize_sampling_points(self.projector.debug_points, render=False)
+                    self.debug_visualizer.print_statistics(self.projector.debug_points)
+
                 if segment_points:
                     for seg_point in segment_points:
                         self.current_trajectory.add_point(seg_point)
@@ -549,6 +570,7 @@ class TrajectoryEditor:
   其他:
   H         - 显示此帮助
   Q         - 退出
+  F12       - 切换调试可视化（显示采样点和边界跨越）
 
   鼠标操作:
   - 左键拖拽: 旋转视图
@@ -563,6 +585,20 @@ class TrajectoryEditor:
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         """
         print(help_text)
+
+    def _toggle_debug_visualizer(self):
+        """切换调试可视化器"""
+        if not self.debug_visualizer:
+            print("⚠ 调试可视化器未初始化（需要先加载STL）")
+            return
+
+        self.debug_visualizer.toggle()
+
+        # 同步更新投影器的调试模式
+        if self.projector:
+            self.projector.debug_mode = self.debug_visualizer.is_enabled()
+
+        self.scene.render()
 
     def _quit(self):
         """退出应用"""
