@@ -148,14 +148,22 @@ class TrajectoryRenderer:
         self.actor = vtk.vtkActor()
         self.actor.SetMapper(self.mapper)
 
-        # 设置材质属性
+        # 设置材质属性 - 饱满填充效果
         property = self.actor.GetProperty()
         property.SetColor(*self.trajectory.color)
-        property.SetSpecular(0.3)
-        property.SetSpecularPower(20)
-        property.SetAmbient(0.2)
-        property.SetDiffuse(0.8)
-        property.SetOpacity(0.9)
+
+        # 确保使用Surface填充模式（而非线框）
+        property.SetRepresentationToSurface()
+
+        # 优化光照参数实现饱满效果
+        property.SetSpecular(0.4)       # 镜面反射强度
+        property.SetSpecularPower(30)   # 镜面光泽度（更锐利）
+        property.SetAmbient(0.3)        # 环境光（增强暗部细节）
+        property.SetDiffuse(0.9)        # 漫反射（主要光照）
+        property.SetOpacity(1.0)        # 完全不透明（饱满效果）
+
+        # 启用背面剔除以提高性能
+        property.BackfaceCullingOff()   # 关闭背面剔除确保双面可见
 
         return self.actor
 
