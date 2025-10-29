@@ -1,0 +1,14 @@
+{
+  "filePath": ".spec-workflow/steering/product.md",
+  "currentVersion": 1,
+  "snapshots": [
+    {
+      "version": 1,
+      "filename": "snapshot-001.json",
+      "timestamp": "2025-10-28T12:27:40.935Z",
+      "trigger": "initial",
+      "approvalId": "approval_1761654460932_6fdlknbhm",
+      "approvalTitle": "Product Document - STL轨迹编辑器产品愿景"
+    }
+  ]
+}
